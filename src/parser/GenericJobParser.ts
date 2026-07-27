@@ -1,4 +1,4 @@
-import type { JobParser } from "./JobParser";
+import type { JobParser, ParsedJobPosting } from "./JobParser";
 import type { JobPosting } from "./JobPosting";
 
 type JsonRecord = Record<string, unknown>;
@@ -102,6 +102,20 @@ const uniqueItems = (items: string[]): string[] => {
     seen.add(key);
     return true;
   });
+};
+
+const confidenceFor = (posting: JobPosting, sourceBonus: number): number => {
+  const sectionCount =
+    Number(posting.responsibilities.length > 0) +
+    Number(posting.requirements.length > 0) +
+    Number(posting.preferred.length > 0);
+  const fieldCount =
+    Number(Boolean(posting.title)) +
+    Number(posting.company !== DEFAULT_COMPANY) +
+    Number(Boolean(posting.location)) +
+    Number(posting.description.length >= MIN_DESCRIPTION_LENGTH);
+
+  return Math.min(0.95, sourceBonus + sectionCount * 0.15 + fieldCount * 0.08);
 };
 
 const splitItems = (value: string): string[] =>
@@ -234,7 +248,7 @@ const collectFromDescription = (
 const buildFromJsonLd = (
   posting: JsonRecord,
   sourceUrl: string
-): JobPosting | undefined => {
+): ParsedJobPosting | undefined => {
   const title = asString(posting.title);
   const description = stripHtml(asString(posting.description));
 
@@ -242,7 +256,7 @@ const buildFromJsonLd = (
     return undefined;
   }
 
-  return {
+  const jobPosting: JobPosting = {
     title,
     company: readJsonCompany(posting),
     location: readJsonLocation(posting),
@@ -265,6 +279,12 @@ const buildFromJsonLd = (
       )
     ),
     sourceUrl
+  };
+
+  return {
+    posting: jobPosting,
+    source: "generic-jsonld",
+    confidence: confidenceFor(jobPosting, 0.35)
   };
 };
 
@@ -412,7 +432,7 @@ const buildFromDom = (document: Document, url: URL): JobPosting | undefined => {
     return undefined;
   }
 
-  return {
+  const posting: JobPosting = {
     title,
     company: readCompany(document),
     location: readLocation(candidate),
@@ -436,6 +456,8 @@ const buildFromDom = (document: Document, url: URL): JobPosting | undefined => {
     ),
     sourceUrl: url.href
   };
+
+  return posting;
 };
 
 export class GenericJobParser implements JobParser {
@@ -443,7 +465,7 @@ export class GenericJobParser implements JobParser {
     return url.protocol === "http:" || url.protocol === "https:";
   }
 
-  parse(document: Document, url: URL): JobPosting {
+  parse(document: Document, url: URL): ParsedJobPosting {
     const jsonLdPosting = Array.from(
       document.querySelectorAll<HTMLScriptElement>(
         "script[type='application/ld+json']"
@@ -462,7 +484,11 @@ export class GenericJobParser implements JobParser {
     const domResult = buildFromDom(document, url);
 
     if (domResult) {
-      return domResult;
+      return {
+        posting: domResult,
+        source: "generic-dom",
+        confidence: confidenceFor(domResult, 0.2)
+      };
     }
 
     throw new Error("채용공고 제목 또는 본문을 찾지 못했습니다.");

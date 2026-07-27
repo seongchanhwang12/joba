@@ -1,4 +1,4 @@
-import type { JobParser } from "./JobParser";
+import type { JobParser, ParsedJobPosting } from "./JobParser";
 import type { JobPosting } from "./JobPosting";
 
 const cleanText = (value: string | null | undefined): string =>
@@ -85,7 +85,7 @@ export class WantedParser implements JobParser {
     return url.hostname.includes("wanted.co.kr");
   }
 
-  parse(document: Document, url: URL): JobPosting {
+  parse(document: Document, url: URL): ParsedJobPosting {
     const title = firstText(document, ["h1", "[class*='JobHeader'] h2"]);
     const company = firstText(document, [
       "[class*='company']",
@@ -102,7 +102,7 @@ export class WantedParser implements JobParser {
       throw new Error("채용공고 제목 또는 본문을 찾지 못했습니다.");
     }
 
-    return {
+    const posting: JobPosting = {
       title,
       company: company || "회사명 미확인",
       location: location || undefined,
@@ -119,6 +119,12 @@ export class WantedParser implements JobParser {
           .slice(0, 8),
       preferred: collectSectionItems(document, ["우대", "Preferred"]),
       sourceUrl: url.href
+    };
+
+    return {
+      posting,
+      source: "wanted",
+      confidence: 0.95
     };
   }
 }
