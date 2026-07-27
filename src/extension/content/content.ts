@@ -749,6 +749,7 @@ class FloatingJoba {
   private isBubbleCollapsed = false;
   private suppressNextPetClick = false;
   private userInteractionVersion = 0;
+  private analysisFailureHideTimer: number | undefined;
   private currentPosting: JobPosting | undefined;
   private currentMarkdown = "";
 
@@ -811,6 +812,7 @@ class FloatingJoba {
   }
 
   unmount(): void {
+    this.clearAnalysisFailureHideTimer();
     this.spritePlayer?.destroy();
     this.host.remove();
   }
@@ -923,9 +925,11 @@ class FloatingJoba {
 
   private markUserInteraction(): void {
     this.userInteractionVersion += 1;
+    this.clearAnalysisFailureHideTimer();
   }
 
   private async handleAnalyze(): Promise<void> {
+    this.clearAnalysisFailureHideTimer();
     this.pet.hideMenu();
     this.hideResult();
     this.pet.changeState("ANALYZING");
@@ -934,7 +938,6 @@ class FloatingJoba {
     const posting = await this.parseJob();
 
     if (!posting) {
-      this.pet.showMenu((action) => this.handleMenu(action));
       return;
     }
 
@@ -948,6 +951,7 @@ class FloatingJoba {
   }
 
   private async handleExport(): Promise<void> {
+    this.clearAnalysisFailureHideTimer();
     this.pet.hideMenu();
     this.hideResult();
     this.pet.changeState("EXPORTING");
@@ -956,7 +960,6 @@ class FloatingJoba {
     const posting = this.currentPosting ?? (await this.parseJob());
 
     if (!posting) {
-      this.pet.showMenu((action) => this.handleMenu(action));
       return;
     }
 
@@ -975,10 +978,7 @@ class FloatingJoba {
     if (!response.ok) {
       this.pet.changeState("ERROR");
       this.say(response.error);
-      this.showResult("분석 실패", response.error, false);
-      await delay(1200);
-      this.pet.changeState("MENU");
-      this.say("다시 해볼까?");
+      this.showAnalysisFailure(response.error);
       return undefined;
     }
 
@@ -997,10 +997,34 @@ class FloatingJoba {
     this.copyButton.hidden = !canCopy;
   }
 
+  private showAnalysisFailure(message: string): void {
+    this.showResult("분석 실패", message, false);
+    this.scheduleAnalysisFailureHide();
+  }
+
   private hideResult(): void {
     this.result.hidden = true;
     this.resultBody.textContent = "";
     this.copyButton.hidden = true;
+  }
+
+  private scheduleAnalysisFailureHide(): void {
+    this.clearAnalysisFailureHideTimer();
+    this.analysisFailureHideTimer = window.setTimeout(() => {
+      this.analysisFailureHideTimer = undefined;
+      this.pet.changeState("IDLE");
+      this.collapseBubble();
+      void setFloatingJobaState({ bubbleCollapsed: true });
+    }, 5000);
+  }
+
+  private clearAnalysisFailureHideTimer(): void {
+    if (this.analysisFailureHideTimer === undefined) {
+      return;
+    }
+
+    window.clearTimeout(this.analysisFailureHideTimer);
+    this.analysisFailureHideTimer = undefined;
   }
 
   private copyMarkdown(): void {
