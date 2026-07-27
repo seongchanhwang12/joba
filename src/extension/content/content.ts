@@ -750,7 +750,6 @@ class FloatingJoba {
   private suppressNextPetClick = false;
   private userInteractionVersion = 0;
   private analysisFailureHideTimer: number | undefined;
-  private currentPosting: JobPosting | undefined;
   private currentMarkdown = "";
 
   constructor(initialState: FloatingJobaState) {
@@ -957,7 +956,7 @@ class FloatingJoba {
     this.pet.changeState("EXPORTING");
     this.say("문서로 건네줄게.");
 
-    const posting = this.currentPosting ?? (await this.parseJob());
+    const posting = await this.parseJob();
 
     if (!posting) {
       return;
@@ -982,7 +981,6 @@ class FloatingJoba {
       return undefined;
     }
 
-    this.currentPosting = response.posting;
     return response.posting;
   }
 
