@@ -1,0 +1,20 @@
+{
+  "id": "joba",
+  "displayName": "Joba",
+  "description": "Job을 잡는 AI 취업 펫",
+  "spritesheetPath": "joba-spritesheet.png",
+  "columns": 8,
+  "rows": 9,
+  "frameWidth": 192,
+  "frameHeight": 208,
+  "states": {
+    "IDLE": 0,
+    "GREETING": 3,
+    "MENU": 6,
+    "THINKING": 7,
+    "ANALYZING": 8,
+    "SUCCESS": 4,
+    "ERROR": 5,
+    "EXPORTING": 7
+  }
+}
