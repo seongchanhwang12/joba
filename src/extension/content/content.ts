@@ -1,4 +1,4 @@
-import { findParser } from "../../parser/ParserRegistry";
+import { parseJobPosting } from "../../parser/ParserRegistry";
 import { toMarkdown } from "../../markdown/toMarkdown";
 import { Pet, type PetMenuAction } from "../../pet/Pet";
 import type { JobPosting } from "../../parser/JobPosting";
@@ -114,18 +114,10 @@ const menuClickableStates = new Set<PetStateName>(["IDLE", "GREETING", "MENU"]);
 const parseCurrentPage = (): ParseJobResponse => {
   try {
     const url = new URL(window.location.href);
-    const parser = findParser(url);
-
-    if (!parser) {
-      return {
-        ok: false,
-        error: "아직 이 채용 사이트는 지원하지 않습니다."
-      };
-    }
 
     return {
       ok: true,
-      posting: parser.parse(document, url)
+      posting: parseJobPosting(document, url)
     };
   } catch (error) {
     return {
