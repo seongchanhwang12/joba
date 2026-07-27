@@ -7,7 +7,7 @@ import {
 import { toMarkdown } from "../../markdown/toMarkdown";
 import { Pet, type PetMenuAction } from "../../pet/Pet";
 import type { JobPosting } from "../../parser/JobPosting";
-import { appendParseLog, type ParseLog } from "../storage/parseLogs";
+import type { ParseLog } from "../storage/parseLogs";
 import type {
   ExtensionMessage,
   ParseJobResponse
@@ -116,6 +116,48 @@ const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => window.setTimeout(resolve, ms));
 
 const menuClickableStates = new Set<PetStateName>(["IDLE", "GREETING", "MENU"]);
+const PARSE_LOGS_STORAGE_KEY = "jobaParseLogs";
+const MAX_PARSE_LOGS = 300;
+
+const getParseLogsForContent = (): Promise<ParseLog[]> =>
+  new Promise((resolve, reject) => {
+    chrome.storage?.local.get(PARSE_LOGS_STORAGE_KEY, (items) => {
+      const error = chrome.runtime?.lastError;
+
+      if (error) {
+        reject(new Error(error.message ?? "분석 로그를 불러오지 못했습니다."));
+        return;
+      }
+
+      const logs = items[PARSE_LOGS_STORAGE_KEY];
+      resolve(Array.isArray(logs) ? (logs as ParseLog[]) : []);
+    });
+  });
+
+const appendParseLogForContent = (log: ParseLog): Promise<ParseLog[]> =>
+  new Promise((resolve, reject) => {
+    void getParseLogsForContent()
+      .then((logs) => {
+        const nextLogs = logs.concat(log).slice(-MAX_PARSE_LOGS);
+
+        chrome.storage?.local.set(
+          { [PARSE_LOGS_STORAGE_KEY]: nextLogs },
+          () => {
+            const error = chrome.runtime?.lastError;
+
+            if (error) {
+              reject(
+                new Error(error.message ?? "분석 로그를 저장하지 못했습니다.")
+              );
+              return;
+            }
+
+            resolve(nextLogs);
+          }
+        );
+      })
+      .catch(reject);
+  });
 
 const createExtractedLog = (posting: JobPosting | undefined): ParseLog["extracted"] => ({
   title: Boolean(posting?.title),
@@ -139,7 +181,7 @@ const writeParseLog = (
 ): void => {
   const success = Boolean(payload.posting && payload.metadata);
 
-  void appendParseLog({
+  void appendParseLogForContent({
     at: new Date().toISOString(),
     hostname: url.hostname,
     pathname: url.pathname,
