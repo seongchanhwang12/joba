@@ -118,6 +118,13 @@ export class WantedParser implements JobParser {
           .concat(collectFromDescription(description, ["자격요건", "자격 요건", "요건"]))
           .slice(0, 8),
       preferred: collectSectionItems(document, ["우대", "Preferred"]),
+      benefits: collectSectionItems(document, [
+        "혜택",
+        "복지",
+        "복리후생",
+        "근무조건",
+        "Benefits"
+      ]),
       sourceUrl: url.href
     };
 

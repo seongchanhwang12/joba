@@ -44,7 +44,8 @@ describe("GenericJobParser", () => {
       "TypeScript 기반 서비스 개발 경험이 있습니다.",
       "DOM 구조 분석과 테스트 자동화 경험이 있습니다."
     ]);
-    expect(result.posting.preferred).toEqual([
+    expect(result.posting.preferred).toEqual([]);
+    expect(result.posting.benefits).toEqual([
       "원격 근무와 장비 지원을 제공합니다."
     ]);
   });

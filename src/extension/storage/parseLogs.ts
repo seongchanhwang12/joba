@@ -25,6 +25,7 @@ export type ParseLog = {
     responsibilities: number;
     requirements: number;
     preferred: number;
+    benefits: number;
   };
   error?: string;
 };

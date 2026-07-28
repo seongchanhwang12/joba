@@ -8,5 +8,6 @@ export type JobPosting = {
   responsibilities: string[];
   requirements: string[];
   preferred: string[];
+  benefits: string[];
   sourceUrl: string;
 };

@@ -31,6 +31,9 @@ export const toMarkdown = (posting: JobPosting): string => {
     listBlock(posting.requirements),
     "",
     "## 우대 사항",
-    listBlock(posting.preferred)
+    listBlock(posting.preferred),
+    "",
+    "## 혜택 및 복지",
+    listBlock(posting.benefits)
   ].join("\n");
 };

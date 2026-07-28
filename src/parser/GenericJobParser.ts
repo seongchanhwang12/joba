@@ -70,13 +70,19 @@ const preferredLabels = [
   "우대사항",
   "우대 사항",
   "우대",
+  "Preferred",
+  "Nice to have",
+  "Bonus"
+];
+
+const benefitLabels = [
   "혜택",
   "복지",
   "복리후생",
   "근무조건",
-  "Preferred",
-  "Nice to have",
-  "Bonus"
+  "Benefits",
+  "Welfare",
+  "Perks"
 ];
 
 const cleanInline = (value: string | null | undefined): string =>
@@ -137,7 +143,8 @@ const confidenceFor = (posting: JobPosting, sourceBonus: number): number => {
   const sectionCount =
     Number(posting.responsibilities.length > 0) +
     Number(posting.requirements.length > 0) +
-    Number(posting.preferred.length > 0);
+    Number(posting.preferred.length > 0) +
+    Number(posting.benefits.length > 0);
   const fieldCount =
     Number(Boolean(posting.title)) +
     Number(posting.company !== DEFAULT_COMPANY) +
@@ -306,9 +313,13 @@ const buildFromJsonLd = (
         .concat(collectFromDescription(description, requirementLabels))
     ),
     preferred: uniqueItems(
-      readJsonList(posting.incentiveCompensation).concat(
-        collectFromDescription(description, preferredLabels)
-      )
+      collectFromDescription(description, preferredLabels)
+    ),
+    benefits: uniqueItems(
+      readJsonList(posting.jobBenefits)
+        .concat(readJsonList(posting.benefits))
+        .concat(readJsonList(posting.incentiveCompensation))
+        .concat(collectFromDescription(description, benefitLabels))
     ),
     sourceUrl
   };
@@ -488,6 +499,11 @@ const buildFromDom = (document: Document, url: URL): JobPosting | undefined => {
     preferred: uniqueItems(
       collectDomSectionItems(candidate, preferredLabels).concat(
         collectFromDescription(description, preferredLabels)
+      )
+    ),
+    benefits: uniqueItems(
+      collectDomSectionItems(candidate, benefitLabels).concat(
+        collectFromDescription(description, benefitLabels)
       )
     ),
     sourceUrl: url.href

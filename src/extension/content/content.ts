@@ -167,7 +167,8 @@ const createExtractedLog = (posting: JobPosting | undefined): ParseLog["extracte
   descriptionLength: posting?.description.length ?? 0,
   responsibilities: posting?.responsibilities.length ?? 0,
   requirements: posting?.requirements.length ?? 0,
-  preferred: posting?.preferred.length ?? 0
+  preferred: posting?.preferred.length ?? 0,
+  benefits: posting?.benefits.length ?? 0
 });
 
 const writeParseLog = (
