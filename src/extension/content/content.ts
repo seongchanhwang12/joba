@@ -1,7 +1,13 @@
-import { parseJobPosting } from "../../parser/ParserRegistry";
+import {
+  ParseJobPostingError,
+  parseJobPosting,
+  type ParseAttempt,
+  type ParseJobMetadata
+} from "../../parser/ParserRegistry";
 import { toMarkdown } from "../../markdown/toMarkdown";
 import { Pet, type PetMenuAction } from "../../pet/Pet";
 import type { JobPosting } from "../../parser/JobPosting";
+import type { ParseLog } from "../storage/parseLogs";
 import type {
   ExtensionMessage,
   ParseJobResponse
@@ -110,19 +116,115 @@ const delay = (ms: number): Promise<void> =>
   new Promise((resolve) => window.setTimeout(resolve, ms));
 
 const menuClickableStates = new Set<PetStateName>(["IDLE", "GREETING", "MENU"]);
+const PARSE_LOGS_STORAGE_KEY = "jobaParseLogs";
+const MAX_PARSE_LOGS = 300;
+
+const getParseLogsForContent = (): Promise<ParseLog[]> =>
+  new Promise((resolve, reject) => {
+    chrome.storage?.local.get(PARSE_LOGS_STORAGE_KEY, (items) => {
+      const error = chrome.runtime?.lastError;
+
+      if (error) {
+        reject(new Error(error.message ?? "분석 로그를 불러오지 못했습니다."));
+        return;
+      }
+
+      const logs = items[PARSE_LOGS_STORAGE_KEY];
+      resolve(Array.isArray(logs) ? (logs as ParseLog[]) : []);
+    });
+  });
+
+const appendParseLogForContent = (log: ParseLog): Promise<ParseLog[]> =>
+  new Promise((resolve, reject) => {
+    void getParseLogsForContent()
+      .then((logs) => {
+        const nextLogs = logs.concat(log).slice(-MAX_PARSE_LOGS);
+
+        chrome.storage?.local.set(
+          { [PARSE_LOGS_STORAGE_KEY]: nextLogs },
+          () => {
+            const error = chrome.runtime?.lastError;
+
+            if (error) {
+              reject(
+                new Error(error.message ?? "분석 로그를 저장하지 못했습니다.")
+              );
+              return;
+            }
+
+            resolve(nextLogs);
+          }
+        );
+      })
+      .catch(reject);
+  });
+
+const createExtractedLog = (posting: JobPosting | undefined): ParseLog["extracted"] => ({
+  title: Boolean(posting?.title),
+  company: Boolean(posting?.company && posting.company !== "회사명 미확인"),
+  location: Boolean(posting?.location),
+  description: Boolean(posting?.description),
+  descriptionLength: posting?.description.length ?? 0,
+  responsibilities: posting?.responsibilities.length ?? 0,
+  requirements: posting?.requirements.length ?? 0,
+  preferred: posting?.preferred.length ?? 0,
+  benefits: posting?.benefits.length ?? 0
+});
+
+const writeParseLog = (
+  url: URL,
+  payload: {
+    posting?: JobPosting;
+    metadata?: ParseJobMetadata;
+    attempts?: ParseAttempt[];
+    error?: string;
+  }
+): void => {
+  const success = Boolean(payload.posting && payload.metadata);
+
+  void appendParseLogForContent({
+    at: new Date().toISOString(),
+    hostname: url.hostname,
+    pathname: url.pathname,
+    source: payload.metadata?.source ?? "failed",
+    success,
+    fallbackUsed: payload.metadata?.fallbackUsed ?? false,
+    confidence: payload.metadata?.confidence,
+    attempts: payload.metadata?.attempts ?? payload.attempts ?? [],
+    extracted: createExtractedLog(payload.posting),
+    error: payload.error
+  }).catch((error: unknown) => {
+    console.warn("[Joba] 분석 로그 저장 실패", error);
+  });
+};
 
 const parseCurrentPage = (): ParseJobResponse => {
+  const url = new URL(window.location.href);
+
   try {
-    const url = new URL(window.location.href);
+    const result = parseJobPosting(document, url);
+
+    writeParseLog(url, result);
 
     return {
       ok: true,
-      posting: parseJobPosting(document, url)
+      posting: result.posting,
+      metadata: result.metadata
     };
   } catch (error) {
+    const attempts =
+      error instanceof ParseJobPostingError ? error.attempts : undefined;
+    const message =
+      error instanceof Error ? error.message : "JD 분석에 실패했습니다.";
+
+    writeParseLog(url, {
+      attempts,
+      error: message
+    });
+
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "JD 분석에 실패했습니다."
+      error: message
     };
   }
 };

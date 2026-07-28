@@ -1,4 +1,5 @@
 import type { JobPosting } from "../../parser/JobPosting";
+import type { ParseJobMetadata } from "../../parser/ParserRegistry";
 
 export type ParseJobRequest = {
   type: "PARSE_JOB";
@@ -11,6 +12,7 @@ export type ToggleJobaRequest = {
 export type ParseJobSuccess = {
   ok: true;
   posting: JobPosting;
+  metadata: ParseJobMetadata;
 };
 
 export type ParseJobFailure = {

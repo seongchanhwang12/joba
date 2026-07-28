@@ -1,4 +1,4 @@
-import type { JobParser } from "./JobParser";
+import type { JobParser, ParsedJobPosting } from "./JobParser";
 import type { JobPosting } from "./JobPosting";
 
 type JsonRecord = Record<string, unknown>;
@@ -12,17 +12,27 @@ const sectionStopLabels = [
   "담당업무",
   "담당 업무",
   "업무내용",
+  "업무",
   "자격요건",
   "자격 요건",
   "지원자격",
   "지원 자격",
   "요구사항",
+  "자격",
+  "요건",
   "우대사항",
   "우대 사항",
+  "우대",
   "혜택",
   "복지",
+  "복리후생",
+  "근무조건",
+  "전형절차",
+  "채용절차",
   "기술스택",
   "기술 스택",
+  "스킬",
+  "기술",
   "마감",
   "Responsibilities",
   "Requirements",
@@ -38,6 +48,7 @@ const responsibilityLabels = [
   "담당업무",
   "담당 업무",
   "업무내용",
+  "업무",
   "Responsibilities",
   "What you will do"
 ];
@@ -48,6 +59,8 @@ const requirementLabels = [
   "지원자격",
   "지원 자격",
   "요구사항",
+  "자격",
+  "요건",
   "Requirements",
   "Qualifications",
   "Who you are"
@@ -62,13 +75,35 @@ const preferredLabels = [
   "Bonus"
 ];
 
+const benefitLabels = [
+  "혜택",
+  "복지",
+  "복리후생",
+  "근무조건",
+  "Benefits",
+  "Welfare",
+  "Perks"
+];
+
 const cleanInline = (value: string | null | undefined): string =>
   value?.replace(/\s+/g, " ").trim() ?? "";
 
+const cleanBlock = (value: string | null | undefined): string =>
+  value
+    ?.replace(/\r/g, "\n")
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/\n\s+/g, "\n")
+    .replace(/\s+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim() ?? "";
+
 const stripHtml = (value: string): string => {
   const element = document.createElement("div");
-  element.innerHTML = value;
-  return cleanInline(element.textContent);
+  element.innerHTML = value.replace(
+    /<(br|\/(?:p|div|li|ul|ol|section|article|h[1-6]|dt|dd))\b[^>]*>/gi,
+    "\n$&"
+  );
+  return cleanBlock(element.textContent);
 };
 
 const isRecord = (value: unknown): value is JsonRecord =>
@@ -104,12 +139,30 @@ const uniqueItems = (items: string[]): string[] => {
   });
 };
 
+const confidenceFor = (posting: JobPosting, sourceBonus: number): number => {
+  const sectionCount =
+    Number(posting.responsibilities.length > 0) +
+    Number(posting.requirements.length > 0) +
+    Number(posting.preferred.length > 0) +
+    Number(posting.benefits.length > 0);
+  const fieldCount =
+    Number(Boolean(posting.title)) +
+    Number(posting.company !== DEFAULT_COMPANY) +
+    Number(Boolean(posting.location)) +
+    Number(posting.description.length >= MIN_DESCRIPTION_LENGTH);
+
+  return Math.min(0.95, sourceBonus + sectionCount * 0.15 + fieldCount * 0.08);
+};
+
 const splitItems = (value: string): string[] =>
   value
-    .split(/(?:\n|ㆍ|•|·| - |\s{2,})/)
+    .split(/(?:\n|ㆍ|•|·| - |\s{2,}|(?= [가-힣A-Z][^.!?]{2,20}:))/)
     .map((item) => cleanInline(item.replace(/^[-*]\s*/, "")))
     .filter((item) => item.length > 4)
     .slice(0, 8);
+
+const hasCoreSections = (posting: JobPosting): boolean =>
+  posting.responsibilities.length > 0 || posting.requirements.length > 0;
 
 const normalizeJsonLdType = (value: unknown): string[] => {
   if (typeof value === "string") {
@@ -234,7 +287,7 @@ const collectFromDescription = (
 const buildFromJsonLd = (
   posting: JsonRecord,
   sourceUrl: string
-): JobPosting | undefined => {
+): ParsedJobPosting | undefined => {
   const title = asString(posting.title);
   const description = stripHtml(asString(posting.description));
 
@@ -242,7 +295,7 @@ const buildFromJsonLd = (
     return undefined;
   }
 
-  return {
+  const jobPosting: JobPosting = {
     title,
     company: readJsonCompany(posting),
     location: readJsonLocation(posting),
@@ -260,11 +313,25 @@ const buildFromJsonLd = (
         .concat(collectFromDescription(description, requirementLabels))
     ),
     preferred: uniqueItems(
-      readJsonList(posting.incentiveCompensation).concat(
-        collectFromDescription(description, preferredLabels)
-      )
+      collectFromDescription(description, preferredLabels)
+    ),
+    benefits: uniqueItems(
+      readJsonList(posting.jobBenefits)
+        .concat(readJsonList(posting.benefits))
+        .concat(readJsonList(posting.incentiveCompensation))
+        .concat(collectFromDescription(description, benefitLabels))
     ),
     sourceUrl
+  };
+
+  if (!hasCoreSections(jobPosting)) {
+    return undefined;
+  }
+
+  return {
+    posting: jobPosting,
+    source: "generic-jsonld",
+    confidence: confidenceFor(jobPosting, 0.35)
   };
 };
 
@@ -406,13 +473,13 @@ const readLocation = (root: Element): string | undefined => {
 const buildFromDom = (document: Document, url: URL): JobPosting | undefined => {
   const candidate = selectMainCandidate(document);
   const title = readTitle(document);
-  const description = cleanInline(candidate.textContent).slice(0, 6000);
+  const description = cleanBlock(candidate.textContent).slice(0, 6000);
 
   if (!title || description.length < MIN_DESCRIPTION_LENGTH) {
     return undefined;
   }
 
-  return {
+  const posting: JobPosting = {
     title,
     company: readCompany(document),
     location: readLocation(candidate),
@@ -434,8 +501,19 @@ const buildFromDom = (document: Document, url: URL): JobPosting | undefined => {
         collectFromDescription(description, preferredLabels)
       )
     ),
+    benefits: uniqueItems(
+      collectDomSectionItems(candidate, benefitLabels).concat(
+        collectFromDescription(description, benefitLabels)
+      )
+    ),
     sourceUrl: url.href
   };
+
+  if (!hasCoreSections(posting)) {
+    return undefined;
+  }
+
+  return posting;
 };
 
 export class GenericJobParser implements JobParser {
@@ -443,7 +521,7 @@ export class GenericJobParser implements JobParser {
     return url.protocol === "http:" || url.protocol === "https:";
   }
 
-  parse(document: Document, url: URL): JobPosting {
+  parse(document: Document, url: URL): ParsedJobPosting {
     const jsonLdPosting = Array.from(
       document.querySelectorAll<HTMLScriptElement>(
         "script[type='application/ld+json']"
@@ -462,7 +540,11 @@ export class GenericJobParser implements JobParser {
     const domResult = buildFromDom(document, url);
 
     if (domResult) {
-      return domResult;
+      return {
+        posting: domResult,
+        source: "generic-dom",
+        confidence: confidenceFor(domResult, 0.2)
+      };
     }
 
     throw new Error("채용공고 제목 또는 본문을 찾지 못했습니다.");

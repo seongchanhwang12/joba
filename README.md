@@ -58,6 +58,23 @@ npm run dev
 
 현재 파서는 `wanted.co.kr` 도메인을 지원합니다. 다른 채용 사이트에서는 "아직 이 채용 사이트는 지원하지 않습니다." 메시지가 표시됩니다.
 
+## 분석 로그
+
+Joba는 Generic parser 개선을 위해 분석 실행 결과를 `chrome.storage.local`에 로컬로 저장합니다. 로그는 최근 300개만 유지하며, popup의 `Export Logs` 버튼으로 `joba-parse-logs.json` 파일을 내려받을 수 있습니다.
+
+로그에는 다음 진단 정보만 저장합니다.
+
+- 분석 시각
+- hostname 및 pathname
+- 사용된 parser source: `generic-jsonld`, `generic-dom`, `wanted`, `failed`
+- fallback 여부
+- confidence
+- parser 시도 내역
+- 추출된 필드 여부 및 섹션 개수
+- 실패 메시지
+
+JD 본문 원문과 query string은 저장하지 않습니다.
+
 ## 개발 명령
 
 ```bash
