@@ -3,7 +3,7 @@ import { PetAnimator } from "./PetAnimator";
 import { PetStateMachine } from "./PetStateMachine";
 import type { PetStateName } from "./PetState";
 
-export type PetMenuAction = "analyze" | "export";
+export type PetMenuAction = "copyComparison" | "clearSavedJobs";
 
 export class Pet {
   private readonly animator: PetAnimator;
@@ -38,10 +38,18 @@ export class Pet {
     this.menuElement.hidden = false;
     this.menuElement.innerHTML = "";
 
-    const analyzeButton = this.createMenuButton("JD 분석", "analyze", onSelect);
-    const exportButton = this.createMenuButton("Markdown Export", "export", onSelect);
+    const copyButton = this.createMenuButton(
+      "AI 정리용 MD 복사",
+      "copyComparison",
+      onSelect
+    );
+    const clearButton = this.createMenuButton(
+      "전체 비우기",
+      "clearSavedJobs",
+      onSelect
+    );
 
-    this.menuElement.append(analyzeButton, exportButton);
+    this.menuElement.append(copyButton, clearButton);
   }
 
   hideMenu(): void {
