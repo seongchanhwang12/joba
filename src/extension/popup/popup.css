@@ -4,7 +4,7 @@
 
 html,
 body {
-  width: 220px;
+  width: 280px;
   margin: 0;
   background: #fffaf2;
   color: #2e2925;
@@ -15,41 +15,123 @@ body {
 .popup {
   display: grid;
   gap: 10px;
-  padding: 10px;
+  padding: 12px;
 }
 
-.toggle-button,
+.status-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.title-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.brand {
+  color: #312a24;
+  font-size: 14px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.status-copy,
+.meta-label,
+.diagnostics-meta {
+  color: #61554c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #8c8177;
+}
+
+body[data-joba-enabled="true"] .status-dot {
+  background: #2f8f66;
+}
+
+.primary-button,
 .secondary-button {
   display: flex;
   width: 100%;
   align-items: center;
-  border: 1px solid rgba(95, 72, 50, 0.18);
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(95, 72, 50, 0.2);
   border-radius: 8px;
-  background: #ffffff;
-  color: #312a24;
   cursor: pointer;
   font-weight: 800;
   line-height: 1.2;
 }
 
-.toggle-button {
-  min-height: 42px;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 10px;
-  box-shadow: 0 8px 20px rgba(65, 45, 27, 0.1);
+.primary-button {
+  min-height: 40px;
+  padding: 10px;
+  background: #34574b;
+  color: #ffffff;
   font-size: 14px;
 }
 
-.toggle-button:hover,
+.primary-button:hover {
+  background: #29463c;
+}
+
 .secondary-button:hover {
   background: #fff7e8;
 }
 
-.toggle-button:disabled,
+.primary-button:disabled,
 .secondary-button:disabled {
   cursor: progress;
   opacity: 0.7;
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+}
+
+.button-icon {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.info-list {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(95, 72, 50, 0.16);
+}
+
+.info-row {
+  display: flex;
+  min-height: 26px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.info-value {
+  color: #312a24;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: right;
 }
 
 .diagnostics {
@@ -62,24 +144,23 @@ body {
   min-height: 28px;
   align-items: center;
   justify-content: space-between;
-  color: #61554c;
-  font-size: 12px;
-  font-weight: 800;
+  gap: 8px;
 }
 
 .diagnostics-meta strong {
   color: #34574b;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .secondary-button {
   min-height: 36px;
-  justify-content: center;
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 9px 10px;
+  background: #ffffff;
+  color: #312a24;
+  font-size: 12px;
 }
 
-kbd {
+.shortcut-pill {
   flex: 0 0 auto;
   padding: 3px 6px;
   border: 1px solid rgba(79, 111, 100, 0.22);
