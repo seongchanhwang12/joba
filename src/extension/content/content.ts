@@ -4,10 +4,16 @@ import {
   type ParseAttempt,
   type ParseJobMetadata
 } from "../../parser/ParserRegistry";
-import { toMarkdown } from "../../markdown/toMarkdown";
+import { toComparisonMarkdown } from "../../markdown/toComparisonMarkdown";
 import { Pet, type PetMenuAction } from "../../pet/Pet";
 import type { JobPosting } from "../../parser/JobPosting";
 import type { ParseLog } from "../storage/parseLogs";
+import {
+  clearSavedJobPostings,
+  getSavedJobPostings,
+  saveJobPosting,
+  type SavedJobPosting
+} from "../storage/savedJobPostings";
 import type {
   ExtensionMessage,
   ParseJobResponse
@@ -264,7 +270,8 @@ const floatingStyle = `
     bottom: 212px;
     display: block;
     width: max-content;
-    max-width: 260px;
+    max-width: 300px;
+    max-height: 330px;
     min-height: 48px;
     padding: 12px 14px;
     border: 1px solid rgba(95, 72, 50, 0.16);
@@ -298,6 +305,102 @@ const floatingStyle = `
     z-index: 1;
   }
 
+  .saved-list {
+    display: grid;
+    position: relative;
+    z-index: 1;
+    max-height: 230px;
+    margin-top: 10px;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .saved-list:empty {
+    display: none;
+  }
+
+  .saved-list.is-scrollable {
+    padding-right: 4px;
+    overflow: auto;
+  }
+
+  .saved-job {
+    border: 1px solid rgba(95, 72, 50, 0.12);
+    border-radius: 8px;
+    background: rgba(248, 238, 224, 0.52);
+  }
+
+  .saved-job-toggle {
+    display: grid;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #4a3525;
+    cursor: pointer;
+    font-weight: 900;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    text-align: left;
+  }
+
+  .saved-job-toggle:hover,
+  .saved-job-toggle:focus-visible {
+    background: rgba(79, 111, 100, 0.1);
+  }
+
+  .saved-job-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .saved-job-state {
+    color: #806b58;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .saved-job-detail {
+    display: grid;
+    padding: 0 9px 10px;
+    gap: 8px;
+    color: #594536;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.4;
+  }
+
+  .saved-job-detail[hidden] {
+    display: none;
+  }
+
+  .saved-job-meta {
+    color: #806b58;
+    overflow-wrap: anywhere;
+  }
+
+  .saved-job-section {
+    display: grid;
+    gap: 3px;
+  }
+
+  .saved-job-section-title {
+    color: #4a3525;
+    font-weight: 950;
+  }
+
+  .saved-job-section-list {
+    display: grid;
+    margin: 0;
+    padding-left: 17px;
+    gap: 3px;
+  }
+
   .pet-scene {
     position: absolute;
     right: 0;
@@ -316,16 +419,16 @@ const floatingStyle = `
     right: -4px;
     z-index: 2;
     display: grid;
-    width: 28px;
+    min-width: 34px;
     height: 28px;
-    padding: 0;
+    padding: 0 8px;
     border: 1px solid rgba(95, 72, 50, 0.16);
     border-radius: 999px;
     background: rgba(255, 252, 247, 0.96);
     box-shadow: 0 8px 18px rgba(65, 45, 27, 0.14);
     color: #4f6f64;
     cursor: pointer;
-    font-size: 17px;
+    font-size: 13px;
     font-weight: 950;
     line-height: 1;
     place-items: center;
@@ -572,6 +675,7 @@ const floatingStyle = `
     padding: 0 10px;
     border-radius: 12px;
     background: #715746;
+    color: #fffaf2;
     font-size: 12px;
   }
 
@@ -801,6 +905,7 @@ const floatingMarkup = `
   <section class="joba-panel" aria-label="Joba floating pet">
     <section class="bubble" id="bubble" aria-live="polite">
       <div class="bubble-line" id="bubbleText"></div>
+      <div class="saved-list" id="savedList" aria-label="저장한 채용공고"></div>
       <nav class="menu" id="menu" hidden aria-label="Joba menu"></nav>
     </section>
     <section class="pet-scene" id="petScene" aria-label="Joba">
@@ -933,11 +1038,13 @@ class FloatingJoba {
   private readonly copyButton: HTMLButtonElement;
   private readonly bubbleToggle: HTMLButtonElement;
   private spritePlayer: SpritePlayer | undefined;
+  private readonly savedList: HTMLElement;
+  private savedJobs: SavedJobPosting[] = [];
+  private readonly expandedSavedJobIds = new Set<string>();
   private isBubbleCollapsed = false;
   private suppressNextPetClick = false;
   private userInteractionVersion = 0;
   private analysisFailureHideTimer: number | undefined;
-  private currentMarkdown = "";
 
   constructor(initialState: FloatingJobaState) {
     this.host = document.createElement("joba-floating-pet");
@@ -964,6 +1071,7 @@ class FloatingJoba {
     this.resultBody = this.requireElement(shadow, "resultBody");
     this.copyButton = this.requireElement(shadow, "copyButton");
     this.bubbleToggle = this.requireElement(shadow, "bubbleToggle");
+    this.savedList = this.requireElement(shadow, "savedList");
 
     const petScene = this.requireElement(shadow, "petScene");
 
@@ -986,6 +1094,7 @@ class FloatingJoba {
     this.enableDrag(petScene);
     this.applyPosition(initialState);
     this.applyBubbleState(initialState);
+    void this.loadSavedJobs();
   }
 
   mount(runBoot = false): void {
@@ -1044,7 +1153,7 @@ class FloatingJoba {
     const bootInteractionVersion = this.userInteractionVersion;
 
     this.pet.changeState("GREETING");
-    this.say("안녕, 나는 Joba야.");
+    this.say("JD 버튼을 누르면 현재 공고를 기억해 둘게.");
     await delay(800);
 
     if (this.userInteractionVersion !== bootInteractionVersion) {
@@ -1066,22 +1175,21 @@ class FloatingJoba {
   private async playClickThenOpenMenu(): Promise<void> {
     this.markUserInteraction();
 
-    if (this.isBubbleCollapsed) {
-      return;
-    }
-
     if (!menuClickableStates.has(this.pet.currentState)) {
       return;
     }
 
-    this.pet.changeState("GREETING");
-    await delay(520);
-    this.openMenu();
+    await this.handleAnalyze();
   }
 
   private openMenu(): void {
     this.pet.changeState("MENU");
-    this.say("이 JD 같이 볼까?");
+    this.say(
+      this.savedJobs.length > 0
+        ? `${this.savedJobs.length}개 공고를 기억하고 있어.`
+        : "JD 버튼을 누르면 현재 공고를 기억해 둘게."
+    );
+    this.renderSavedJobs();
     this.pet.showMenu((action) => this.handleMenu(action));
   }
 
@@ -1090,7 +1198,7 @@ class FloatingJoba {
 
     if (this.isBubbleCollapsed) {
       this.expandBubble();
-      this.openMenu();
+      void this.handleAnalyze();
       void setFloatingJobaState({ bubbleCollapsed: false });
       return;
     }
@@ -1102,12 +1210,12 @@ class FloatingJoba {
   private handleMenu(action: PetMenuAction): void {
     this.markUserInteraction();
 
-    if (action === "analyze") {
-      void this.handleAnalyze();
+    if (action === "copyComparison") {
+      void this.copyComparisonMarkdown();
       return;
     }
 
-    void this.handleExport();
+    void this.clearSavedJobs();
   }
 
   private markUserInteraction(): void {
@@ -1120,6 +1228,7 @@ class FloatingJoba {
     this.pet.hideMenu();
     this.hideResult();
     this.pet.changeState("ANALYZING");
+    this.expandBubble();
     this.say("JD를 살펴보고 있어...");
 
     const posting = await this.parseJob();
@@ -1128,34 +1237,29 @@ class FloatingJoba {
       return;
     }
 
-    this.pet.changeState("SUCCESS");
-    this.say("핵심 정보를 찾았어.");
-    this.showAnalysisResult(posting);
-    await delay(900);
-    this.pet.changeState("MENU");
-    this.say("Markdown으로 정리해줄 수도 있어.");
-    this.pet.showMenu((action) => this.handleMenu(action));
-  }
+    const result = await saveJobPosting(posting);
 
-  private async handleExport(): Promise<void> {
-    this.clearAnalysisFailureHideTimer();
-    this.pet.hideMenu();
-    this.hideResult();
-    this.pet.changeState("EXPORTING");
-    this.say("문서로 건네줄게.");
-
-    const posting = await this.parseJob();
-
-    if (!posting) {
+    if (!result.ok) {
+      this.savedJobs = result.savedJobs;
+      this.renderSavedJobs();
+      this.pet.changeState("ERROR");
+      this.say("공고는 20개까지 저장할 수 있어. 필요 없는 공고를 비워줘.");
+      this.pet.showMenu((action) => this.handleMenu(action));
       return;
     }
 
-    this.currentMarkdown = toMarkdown(posting);
+    this.savedJobs = result.savedJobs;
+    this.expandedSavedJobIds.add(result.savedJob.id);
+    this.renderSavedJobs();
     this.pet.changeState("SUCCESS");
-    this.say("Markdown 준비 끝.");
-    this.showMarkdownResult(this.currentMarkdown);
+    this.say(
+      result.status === "updated"
+        ? `${posting.company} 공고를 최신 내용으로 업데이트했어.`
+        : `${posting.company} 공고를 기억해 뒀어.`
+    );
     await delay(900);
     this.pet.changeState("MENU");
+    this.say(`${this.savedJobs.length}개 공고를 기억하고 있어.`);
     this.pet.showMenu((action) => this.handleMenu(action));
   }
 
@@ -1185,36 +1289,6 @@ class FloatingJoba {
     return true;
   }
 
-  private showAnalysisResult(posting: JobPosting): void {
-    if (!this.showResult("JD 분석", "섹션별 핵심 내용", false)) {
-      return;
-    }
-
-    this.resultBody.append(
-      this.createMetaGrid([
-        ["회사", posting.company],
-        ["지역", posting.location],
-        ["고용형태", posting.employmentType],
-        ["경력", posting.experience]
-      ]),
-      this.createResultSection("주요 업무", posting.responsibilities),
-      this.createResultSection("자격 요건", posting.requirements),
-      this.createResultSection("우대 사항", posting.preferred),
-      this.createResultSection("혜택 및 복지", posting.benefits)
-    );
-  }
-
-  private showMarkdownResult(markdown: string): void {
-    if (!this.showResult("Markdown Export", "복사 전 미리보기", true)) {
-      return;
-    }
-
-    const preview = document.createElement("pre");
-    preview.className = "markdown-preview";
-    preview.textContent = markdown;
-    this.resultBody.append(preview);
-  }
-
   private showAnalysisFailure(message: string): void {
     if (!this.showResult("분석 실패", "다시 시도해 주세요", false)) {
       return;
@@ -1226,53 +1300,6 @@ class FloatingJoba {
     this.resultBody.append(section);
 
     this.scheduleAnalysisFailureHide();
-  }
-
-  private createMetaGrid(items: Array<[string, string | undefined]>): HTMLElement {
-    const grid = document.createElement("div");
-    grid.className = "result-meta-grid";
-
-    for (const [label, value] of items) {
-      const item = document.createElement("div");
-      const labelElement = document.createElement("span");
-      const valueElement = document.createElement("span");
-
-      item.className = "result-meta-item";
-      labelElement.className = "result-label";
-      labelElement.textContent = label;
-      valueElement.className = "result-value";
-      valueElement.textContent = value || "미확인";
-      item.append(labelElement, valueElement);
-      grid.append(item);
-    }
-
-    return grid;
-  }
-
-  private createResultSection(title: string, items: string[]): HTMLElement {
-    const section = document.createElement("section");
-    const titleElement = document.createElement("div");
-    const list = document.createElement("ul");
-    const visibleItems = items.length > 0 ? items : ["미확인"];
-
-    section.className = "result-section";
-    titleElement.className = "result-section-title";
-    titleElement.textContent = title;
-    list.className = "result-list";
-
-    for (const item of visibleItems) {
-      const listItem = document.createElement("li");
-      listItem.textContent = item;
-
-      if (items.length === 0) {
-        listItem.className = "result-empty";
-      }
-
-      list.append(listItem);
-    }
-
-    section.append(titleElement, list);
-    return section;
   }
 
   private hideResult(): void {
@@ -1302,10 +1329,10 @@ class FloatingJoba {
 
   private copyMarkdown(): void {
     void navigator.clipboard
-      .writeText(this.currentMarkdown)
+      .writeText(toComparisonMarkdown(this.savedJobs))
       .then(() => {
         this.copyButton.textContent = "복사 완료";
-        this.say("Markdown을 복사했어.");
+        this.say("AI 정리용 Markdown을 복사했어.");
         window.setTimeout(() => {
           this.copyButton.textContent = "Markdown 복사";
         }, 1400);
@@ -1313,6 +1340,146 @@ class FloatingJoba {
       .catch(() => {
         this.say("복사 권한을 확인해줘.");
       });
+  }
+
+  private async copyComparisonMarkdown(): Promise<void> {
+    if (this.savedJobs.length === 0) {
+      this.say("아직 기억해 둔 공고가 없어.");
+      this.pet.showMenu((action) => this.handleMenu(action));
+      return;
+    }
+
+    this.pet.hideMenu();
+    if (this.pet.currentState !== "MENU") {
+      this.pet.changeState("MENU");
+    }
+    this.pet.changeState("EXPORTING");
+    this.say("비교표와 AI 명령 템플릿을 준비하고 있어.");
+
+    try {
+      await navigator.clipboard.writeText(toComparisonMarkdown(this.savedJobs));
+      this.pet.changeState("SUCCESS");
+      this.say("AI 정리용 Markdown을 복사했어.");
+      await delay(900);
+      this.pet.changeState("MENU");
+      this.pet.showMenu((action) => this.handleMenu(action));
+    } catch {
+      this.pet.changeState("ERROR");
+      this.say("복사 권한을 확인해줘.");
+      this.pet.showMenu((action) => this.handleMenu(action));
+    }
+  }
+
+  private async clearSavedJobs(): Promise<void> {
+    this.savedJobs = await clearSavedJobPostings();
+    this.expandedSavedJobIds.clear();
+    this.renderSavedJobs();
+    this.hideResult();
+    this.pet.changeState("MENU");
+    this.say("기억해 둔 공고를 모두 비웠어.");
+    this.pet.showMenu((action) => this.handleMenu(action));
+  }
+
+  private async loadSavedJobs(): Promise<void> {
+    try {
+      this.savedJobs = await getSavedJobPostings();
+      this.renderSavedJobs();
+    } catch (error) {
+      console.warn("[Joba] 저장한 공고 불러오기 실패", error);
+    }
+  }
+
+  private renderSavedJobs(): void {
+    this.savedList.replaceChildren();
+    this.savedList.classList.toggle("is-scrollable", this.savedJobs.length >= 6);
+
+    for (const [index, savedJob] of this.savedJobs.entries()) {
+      this.savedList.append(this.createSavedJobBlock(savedJob, index));
+    }
+  }
+
+  private createSavedJobBlock(
+    savedJob: SavedJobPosting,
+    index: number
+  ): HTMLElement {
+    const block = document.createElement("article");
+    const toggle = document.createElement("button");
+    const title = document.createElement("span");
+    const state = document.createElement("span");
+    const detail = document.createElement("div");
+    const isExpanded = this.expandedSavedJobIds.has(savedJob.id);
+
+    block.className = "saved-job";
+    toggle.type = "button";
+    toggle.className = "saved-job-toggle";
+    toggle.setAttribute("aria-expanded", String(isExpanded));
+    title.className = "saved-job-title";
+    title.textContent = `${index + 1}. ${savedJob.posting.company} · ${savedJob.posting.title}`;
+    state.className = "saved-job-state";
+    state.textContent = isExpanded ? "접기" : "펼치기";
+    detail.className = "saved-job-detail";
+    detail.hidden = !isExpanded;
+
+    toggle.append(title, state);
+    toggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (this.expandedSavedJobIds.has(savedJob.id)) {
+        this.expandedSavedJobIds.delete(savedJob.id);
+      } else {
+        this.expandedSavedJobIds.add(savedJob.id);
+      }
+
+      this.renderSavedJobs();
+    });
+
+    detail.append(
+      this.createSavedJobMeta(savedJob),
+      this.createSavedJobSection("주요 업무", savedJob.posting.responsibilities),
+      this.createSavedJobSection("자격 요건", savedJob.posting.requirements),
+      this.createSavedJobSection("우대 사항", savedJob.posting.preferred)
+    );
+
+    block.append(toggle, detail);
+    return block;
+  }
+
+  private createSavedJobMeta(savedJob: SavedJobPosting): HTMLElement {
+    const meta = document.createElement("div");
+    const parts = [
+      savedJob.posting.location,
+      savedJob.posting.employmentType,
+      savedJob.posting.experience
+    ].filter(Boolean);
+
+    meta.className = "saved-job-meta";
+    meta.textContent =
+      parts.length > 0
+        ? parts.join(" · ")
+        : `원문: ${savedJob.posting.sourceUrl}`;
+    return meta;
+  }
+
+  private createSavedJobSection(title: string, items: string[]): HTMLElement {
+    const section = document.createElement("section");
+    const titleElement = document.createElement("div");
+    const list = document.createElement("ul");
+    const visibleItems = items.length > 0 ? items.slice(0, 3) : ["미확인"];
+
+    section.className = "saved-job-section";
+    titleElement.className = "saved-job-section-title";
+    titleElement.textContent = title;
+    list.className = "saved-job-section-list";
+
+    for (const item of visibleItems) {
+      const listItem = document.createElement("li");
+      listItem.textContent = item;
+      list.append(listItem);
+    }
+
+    section.append(titleElement, list);
+    return section;
   }
 
   private say(message: string): void {
@@ -1336,8 +1503,8 @@ class FloatingJoba {
     this.bubble.hidden = true;
     this.pet.hideMenu();
     this.hideResult();
-    this.bubbleToggle.textContent = "+";
-    this.bubbleToggle.setAttribute("aria-label", "Show dialogue");
+    this.bubbleToggle.textContent = "JD";
+    this.bubbleToggle.setAttribute("aria-label", "현재 공고 저장");
   }
 
   private applyPosition(state: FloatingJobaState): void {

@@ -20,8 +20,8 @@ const createStates = (): Record<PetStateName, PetState> => ({
 });
 
 const transitions: Record<PetStateName, PetStateName[]> = {
-  IDLE: ["GREETING", "MENU", "THINKING"],
-  GREETING: ["MENU", "ERROR"],
+  IDLE: ["GREETING", "MENU", "THINKING", "ANALYZING"],
+  GREETING: ["MENU", "ANALYZING", "ERROR"],
   MENU: ["IDLE", "GREETING", "THINKING", "ANALYZING", "EXPORTING"],
   THINKING: ["ANALYZING", "EXPORTING", "SUCCESS", "ERROR", "MENU"],
   ANALYZING: ["SUCCESS", "ERROR", "MENU"],
