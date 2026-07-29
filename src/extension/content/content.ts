@@ -584,36 +584,137 @@ const floatingStyle = `
     position: absolute;
     right: 168px;
     bottom: 0;
-    width: 280px;
-    max-height: 150px;
-    padding: 12px;
+    width: min(420px, calc(100vw - 32px));
+    max-height: min(420px, calc(100vh - 32px));
     overflow: hidden;
     border: 1px solid rgba(95, 72, 50, 0.16);
-    border-radius: 18px;
-    background: rgba(255, 252, 247, 0.92);
+    border-radius: 16px;
+    background: rgba(255, 252, 247, 0.96);
     box-shadow: 0 16px 40px rgba(65, 45, 27, 0.16);
     pointer-events: auto;
   }
 
   .result-header {
     display: flex;
-    margin-bottom: 8px;
+    gap: 12px;
+    padding: 12px 14px;
     align-items: center;
     justify-content: space-between;
+    border-bottom: 1px solid rgba(95, 72, 50, 0.12);
     color: #4a3525;
-    font-size: 13px;
-    font-weight: 900;
   }
 
-  pre {
-    max-height: 92px;
+  .result-title-group {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .result-title {
+    font-size: 13px;
+    font-weight: 950;
+  }
+
+  .result-subtitle {
+    color: #806b58;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .result-body {
+    display: grid;
+    max-height: min(348px, calc(100vh - 104px));
+    padding: 12px;
+    gap: 10px;
+    overflow: auto;
+    color: #594536;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .result-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .result-meta-item,
+  .result-section,
+  .markdown-preview {
+    border: 1px solid rgba(95, 72, 50, 0.12);
+    border-radius: 10px;
+    background: rgba(248, 238, 224, 0.52);
+  }
+
+  .result-meta-item {
+    display: grid;
+    padding: 8px;
+    gap: 2px;
+  }
+
+  .result-label {
+    color: #806b58;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .result-value {
+    color: #4a3525;
+    font-weight: 900;
+    overflow-wrap: anywhere;
+  }
+
+  .result-section {
+    padding: 10px;
+  }
+
+  .result-section-title {
+    margin-bottom: 8px;
+    color: #4a3525;
+    font-weight: 950;
+  }
+
+  .result-list {
+    display: grid;
     margin: 0;
+    padding-left: 18px;
+    gap: 6px;
+  }
+
+  .result-list li {
+    overflow-wrap: anywhere;
+  }
+
+  .result-empty {
+    color: #806b58;
+  }
+
+  .markdown-preview {
+    min-height: 260px;
+    margin: 0;
+    padding: 12px;
     overflow: auto;
     white-space: pre-wrap;
     color: #594536;
-    font-family: inherit;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
     line-height: 1.45;
+  }
+
+  @media (max-width: 640px) {
+    .result {
+      right: 0;
+      width: min(360px, calc(100vw - 32px));
+    }
+
+    .result-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .result-meta-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .pet[data-state="greeting"] .arm-right {
@@ -722,10 +823,13 @@ const floatingMarkup = `
     </section>
     <section class="result" id="result" hidden>
       <div class="result-header">
-        <span id="resultTitle">결과</span>
-        <button class="copy-button" id="copyButton" type="button" hidden>Copy</button>
+        <div class="result-title-group">
+          <span class="result-title" id="resultTitle">결과</span>
+          <span class="result-subtitle" id="resultSubtitle">내용 미리보기</span>
+        </div>
+        <button class="copy-button" id="copyButton" type="button" hidden>Markdown 복사</button>
       </div>
-      <pre id="resultBody"></pre>
+      <div class="result-body" id="resultBody"></div>
     </section>
   </section>
 `;
@@ -752,18 +856,6 @@ const spriteFrame = {
   width: 192,
   height: 208
 } as const;
-
-const formatList = (items: string[]): string =>
-  items.length > 0 ? items.map((item) => `- ${item}`).join("\n") : "- 미확인";
-
-const formatAnalysis = (posting: JobPosting): string =>
-  [
-    "주요업무",
-    formatList(posting.responsibilities),
-    "",
-    "자격요건",
-    formatList(posting.requirements)
-  ].join("\n");
 
 class SpritePlayer {
   private readonly observer: MutationObserver;
@@ -836,7 +928,8 @@ class FloatingJoba {
   private readonly bubble: HTMLElement;
   private readonly result: HTMLElement;
   private readonly resultTitle: HTMLElement;
-  private readonly resultBody: HTMLPreElement;
+  private readonly resultSubtitle: HTMLElement;
+  private readonly resultBody: HTMLElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly bubbleToggle: HTMLButtonElement;
   private spritePlayer: SpritePlayer | undefined;
@@ -867,6 +960,7 @@ class FloatingJoba {
     );
     this.result = this.requireElement(shadow, "result");
     this.resultTitle = this.requireElement(shadow, "resultTitle");
+    this.resultSubtitle = this.requireElement(shadow, "resultSubtitle");
     this.resultBody = this.requireElement(shadow, "resultBody");
     this.copyButton = this.requireElement(shadow, "copyButton");
     this.bubbleToggle = this.requireElement(shadow, "bubbleToggle");
@@ -1036,7 +1130,7 @@ class FloatingJoba {
 
     this.pet.changeState("SUCCESS");
     this.say("핵심 정보를 찾았어.");
-    this.showResult("JD 분석", formatAnalysis(posting), false);
+    this.showAnalysisResult(posting);
     await delay(900);
     this.pet.changeState("MENU");
     this.say("Markdown으로 정리해줄 수도 있어.");
@@ -1059,7 +1153,7 @@ class FloatingJoba {
     this.currentMarkdown = toMarkdown(posting);
     this.pet.changeState("SUCCESS");
     this.say("Markdown 준비 끝.");
-    this.showResult("Markdown Export", this.currentMarkdown, true);
+    this.showMarkdownResult(this.currentMarkdown);
     await delay(900);
     this.pet.changeState("MENU");
     this.pet.showMenu((action) => this.handleMenu(action));
@@ -1078,25 +1172,112 @@ class FloatingJoba {
     return response.posting;
   }
 
-  private showResult(title: string, body: string, canCopy: boolean): void {
+  private showResult(title: string, subtitle: string, canCopy: boolean): boolean {
     if (this.isBubbleCollapsed) {
-      return;
+      return false;
     }
 
     this.result.hidden = false;
     this.resultTitle.textContent = title;
-    this.resultBody.textContent = body;
+    this.resultSubtitle.textContent = subtitle;
+    this.resultBody.replaceChildren();
     this.copyButton.hidden = !canCopy;
+    return true;
+  }
+
+  private showAnalysisResult(posting: JobPosting): void {
+    if (!this.showResult("JD 분석", "섹션별 핵심 내용", false)) {
+      return;
+    }
+
+    this.resultBody.append(
+      this.createMetaGrid([
+        ["회사", posting.company],
+        ["지역", posting.location],
+        ["고용형태", posting.employmentType],
+        ["경력", posting.experience]
+      ]),
+      this.createResultSection("주요 업무", posting.responsibilities),
+      this.createResultSection("자격 요건", posting.requirements),
+      this.createResultSection("우대 사항", posting.preferred),
+      this.createResultSection("혜택 및 복지", posting.benefits)
+    );
+  }
+
+  private showMarkdownResult(markdown: string): void {
+    if (!this.showResult("Markdown Export", "복사 전 미리보기", true)) {
+      return;
+    }
+
+    const preview = document.createElement("pre");
+    preview.className = "markdown-preview";
+    preview.textContent = markdown;
+    this.resultBody.append(preview);
   }
 
   private showAnalysisFailure(message: string): void {
-    this.showResult("분석 실패", message, false);
+    if (!this.showResult("분석 실패", "다시 시도해 주세요", false)) {
+      return;
+    }
+
+    const section = document.createElement("section");
+    section.className = "result-section";
+    section.textContent = message;
+    this.resultBody.append(section);
+
     this.scheduleAnalysisFailureHide();
+  }
+
+  private createMetaGrid(items: Array<[string, string | undefined]>): HTMLElement {
+    const grid = document.createElement("div");
+    grid.className = "result-meta-grid";
+
+    for (const [label, value] of items) {
+      const item = document.createElement("div");
+      const labelElement = document.createElement("span");
+      const valueElement = document.createElement("span");
+
+      item.className = "result-meta-item";
+      labelElement.className = "result-label";
+      labelElement.textContent = label;
+      valueElement.className = "result-value";
+      valueElement.textContent = value || "미확인";
+      item.append(labelElement, valueElement);
+      grid.append(item);
+    }
+
+    return grid;
+  }
+
+  private createResultSection(title: string, items: string[]): HTMLElement {
+    const section = document.createElement("section");
+    const titleElement = document.createElement("div");
+    const list = document.createElement("ul");
+    const visibleItems = items.length > 0 ? items : ["미확인"];
+
+    section.className = "result-section";
+    titleElement.className = "result-section-title";
+    titleElement.textContent = title;
+    list.className = "result-list";
+
+    for (const item of visibleItems) {
+      const listItem = document.createElement("li");
+      listItem.textContent = item;
+
+      if (items.length === 0) {
+        listItem.className = "result-empty";
+      }
+
+      list.append(listItem);
+    }
+
+    section.append(titleElement, list);
+    return section;
   }
 
   private hideResult(): void {
     this.result.hidden = true;
-    this.resultBody.textContent = "";
+    this.resultBody.replaceChildren();
     this.copyButton.hidden = true;
   }
 
@@ -1120,8 +1301,18 @@ class FloatingJoba {
   }
 
   private copyMarkdown(): void {
-    void navigator.clipboard.writeText(this.currentMarkdown);
-    this.say("복사했어.");
+    void navigator.clipboard
+      .writeText(this.currentMarkdown)
+      .then(() => {
+        this.copyButton.textContent = "복사 완료";
+        this.say("Markdown을 복사했어.");
+        window.setTimeout(() => {
+          this.copyButton.textContent = "Markdown 복사";
+        }, 1400);
+      })
+      .catch(() => {
+        this.say("복사 권한을 확인해줘.");
+      });
   }
 
   private say(message: string): void {
